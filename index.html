@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>生態鏈大冒險：食物鏈沙盒與平衡挑戰</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 確保繁體中文清晰易讀 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* 自訂遊戲字體與基礎樣式 */
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #ecfdf5 0%, #e0f2fe 50%, #fefce8 100%);
+            color: #1e293b;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 遊戲按鈕立體泡泡效果 */
+        .game-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+        }
+        .game-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+        }
+        .game-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* 畫布容器 */
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 440px;
+            border-radius: 1.25rem;
+            overflow: hidden;
+            box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.08), 0 10px 25px -5px rgba(15, 23, 42, 0.12);
+            border: 4px solid #ffffff;
+        }
+
+        @media (max-width: 768px) {
+            #canvas-container {
+                height: 340px;
+            }
+        }
+
+        canvas#ecoCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* 突發事件橫幅動畫 */
+        @keyframes slideDownFade {
+            0% { opacity: 0; transform: translate(-50%, -20px) scale(0.95); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .event-banner-anim {
+            animation: slideDownFade 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 警示脈衝 */
+        @keyframes pulseDanger {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+            50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+        }
+        .danger-pulse {
+            animation: pulseDanger 1.5s infinite;
+        }
+
+        /* 自訂滾動條 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* 物種卡片懸停 */
+        .species-card {
+            transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
+        }
+        .species-card.highlighted-prey {
+            border-color: #22c55e !important;
+            background-color: #f0fdf4 !important;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.3);
+        }
+        .species-card.highlighted-predator {
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
+        }
+        .species-card.highlighted-self {
+            border-color: #3b82f6 !important;
+            background-color: #eff6ff !important;
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽與模式切換列 -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-emerald-100 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- 標題 -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-2xl shadow-md">
+                    🌍
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black text-slate-800 tracking-tight leading-tight">
+                        生態鏈大冒險
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-emerald-700 font-medium">
+                        12 種生物食物網模擬 × 生態平衡科學實驗室
+                    </p>
+                </div>
+            </div>
+
+            <!-- 模式切換器 -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button id="btnModeSandbox" onclick="switchMode('sandbox')"
+                    class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-emerald-500 text-white shadow-sm">
+                    🧪 沙盒模擬
+                </button>
+                <button id="btnModeChallenge" onclick="switchMode('challenge')"
+                    class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
+                    🏆 平衡挑戰
+                </button>
+            </div>
+
+            <!-- 輔助工具按鈕 -->
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('foodWebModal')"
+                    class="game-btn bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1">
+                    🕸️ <span class="hidden sm:inline">食物網圖鑑</span>
+                </button>
+                <button onclick="openModal('guideModal')"
+                    class="game-btn bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1">
+                    📖 <span class="hidden sm:inline">科學說明</span>
+                </button>
+                <button id="btnSound" onclick="toggleSound()" title="開關音效"
+                    class="game-btn bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 w-9 h-9 rounded-xl flex items-center justify-center text-base">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要遊戲區域 -->
+    <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex-1 flex flex-col gap-4">
+
+        <!-- 頂部狀態儀表板 -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+            <!-- 天數與時間 -->
+            <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400 uppercase">生態紀元</div>
+                    <div class="text-xl sm:text-2xl font-black text-slate-800">
+                        第 <span id="statDay">1</span> 天
+                        <span id="challengeGoalText" class="hidden text-xs font-bold text-emerald-600">/ 100 天</span>
+                    </div>
+                </div>
+                <div class="text-2xl" id="weatherIcon">☀️</div>
+            </div>
+
+            <!-- 生態平衡指數 -->
+            <div id="balanceCard" class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm flex flex-col justify-center">
+                <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+                    <span class="text-slate-400">生態平衡指數</span>
+                    <span id="statBalanceText" class="text-emerald-600 font-black text-sm">100%</span>
+                </div>
+                <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                    <div id="statBalanceBar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-300" style="width: 100%"></div>
+                </div>
+                <div id="balanceWarning" class="text-[10px] text-slate-500 mt-1 truncate">狀態：生態系統和諧穩定</div>
+            </div>
+
+            <!-- 存活物種數 -->
+            <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400">存活物種多樣性</div>
+                    <div class="text-xl sm:text-2xl font-black text-indigo-600">
+                        <span id="statAliveSpecies">12</span> <span class="text-sm text-slate-400 font-bold">/ 12 種</span>
+                    </div>
+                </div>
+                <div class="text-2xl">🧬</div>
+            </div>
+
+            <!-- 總生物數量 -->
+            <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400">世界生物總數</div>
+                    <div class="text-xl sm:text-2xl font-black text-amber-600" id="statTotalPop">0</div>
+                </div>
+                <div class="text-2xl">🐾</div>
+            </div>
+
+            <!-- 干預能量 / 沙盒無限標記 -->
+            <div class="col-span-2 lg:col-span-1 bg-gradient-to-r from-sky-50 to-indigo-50 rounded-2xl p-3 border border-sky-100 shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-bold text-sky-600">生態干預能量</div>
+                    <div id="statEnergyDisplay" class="text-xl sm:text-2xl font-black text-sky-700">∞ 無限</div>
+                </div>
+                <div class="text-right">
+                    <span id="modeBadge" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">自由實驗</span>
+                    <div id="energySubtext" class="text-[10px] text-sky-600 mt-0.5">可隨意增減物種</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 中間主區：左側沙盒畫布 + 右側金字塔與折線圖 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+            <!-- 左側：沙盒生態畫布與控制列 (佔 8 欄) -->
+            <div class="lg:col-span-8 flex flex-col gap-3">
+                <!-- 畫布區域 -->
+                <div id="canvas-container" class="bg-emerald-50">
+                    <canvas id="ecoCanvas"></canvas>
+
+                    <!-- 突發事件浮動橫幅 -->
+                    <div id="eventBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 w-[92%] sm:w-auto sm:min-w-[360px] max-w-lg bg-white/95 backdrop-blur-md border-2 border-amber-400 rounded-2xl px-4 py-2.5 shadow-xl flex items-center gap-3">
+                        <div id="eventBannerIcon" class="text-3xl shrink-0">⚠️</div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 uppercase">突發事件</span>
+                                <h3 id="eventBannerTitle" class="font-black text-slate-800 text-sm sm:text-base truncate">事件標題</h3>
+                            </div>
+                            <p id="eventBannerDesc" class="text-xs text-slate-600 leading-snug mt-0.5">事件說明文字</p>
+                        </div>
+                        <div id="eventTimerBadge" class="shrink-0 text-xs font-black bg-slate-100 text-slate-700 px-2 py-1 rounded-lg">12s</div>
+                    </div>
+
+                    <!-- 挑戰模式崩潰倒數警告 -->
+                    <div id="collapseWarningBanner" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-red-600/95 text-white px-4 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg danger-pulse flex items-center gap-2">
+                        🚨 生態瀕臨崩潰！請立即調整物種！剩餘 <span id="collapseTimer">10</span> 天
+                    </div>
+
+                    <!-- 畫布左下角圖例提示 -->
+                    <div class="absolute bottom-2.5 left-2.5 bg-white/80 backdrop-blur-sm px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 pointer-events-none hidden sm:block">
+                        💡 提示：滑鼠移至下方物種卡片可查看捕食關係（<span class="text-emerald-600">綠框=食物</span>、<span class="text-rose-600">紅框=天敵</span>）
+                    </div>
+                </div>
+
+                <!-- 畫布外部控制按鈕列 -->
+                <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm flex flex-wrap items-center justify-between gap-2">
+                    <!-- 播放與速度控制 -->
+                    <div class="flex items-center gap-2">
+                        <button id="btnPlayPause" onclick="togglePause()"
+                            class="game-btn bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                            ⏸️ 暫停
+                        </button>
+                        <button id="btnSpeed" onclick="cycleSpeed()"
+                            class="game-btn bg-sky-500 hover:bg-sky-600 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold">
+                            ⏩ 1x 速度
+                        </button>
+                        <button onclick="resetEcosystem()"
+                            class="game-btn bg-slate-200 hover:bg-slate-300 text-slate-700 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold">
+                            🔄 重置世界
+                        </button>
+                    </div>
+
+                    <!-- 沙盒專屬快速工具：課本情境與突發事件觸發 -->
+                    <div id="sandboxQuickTools" class="flex flex-wrap items-center gap-2">
+                        <button onclick="triggerEventById('wolf_hunt')"
+                            class="game-btn bg-rose-500 hover:bg-rose-600 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1"
+                            title="直接重現工作紙上的情境一：人類大量獵殺狼群">
+                            🔫 課本情境：獵殺灰狼
+                        </button>
+                        <button onclick="openModal('eventPickerModal')"
+                            class="game-btn bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1">
+                            ⚡ 觸發突發事件
+                        </button>
+                        <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer">
+                            <input type="checkbox" id="chkAutoEvents" checked class="rounded text-emerald-500 focus:ring-emerald-400">
+                            隨機事件
+                        </label>
+                    </div>
+
+                    <!-- 挑戰模式專屬提示 -->
+                    <div id="challengeQuickInfo" class="hidden flex items-center gap-2 text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-2 rounded-xl border border-indigo-100">
+                        🎯 目標：維持平衡指數 ≥ 50% 撐過 100 天！
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：即時數據分析面板 (佔 4 欄) -->
+            <div class="lg:col-span-4 flex flex-col gap-3">
+                <!-- 1. 生態金字塔 (對應課本第1題：哪類生物佔的數量最少？) -->
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                            🔺 即時生態金字塔
+                        </h2>
+                        <span class="text-[10px] font-bold text-slate-400">理想比例：由下往上遞減</span>
+                    </div>
+
+                    <div class="flex flex-col items-center gap-1.5 py-1">
+                        <!-- 頂級掠食者 -->
+                        <div class="w-full flex items-center gap-2">
+                            <span class="w-20 text-[11px] font-bold text-rose-600 text-right shrink-0">頂級肉食</span>
+                            <div class="flex-1 flex justify-center">
+                                <div id="pyrApex" class="h-6 bg-gradient-to-r from-rose-400 to-rose-500 rounded-md flex items-center justify-center text-white text-xs font-black transition-all duration-300 shadow-sm" style="width: 20%; min-width: 36px;">8</div>
+                            </div>
+                        </div>
+                        <!-- 次級消費者 -->
+                        <div class="w-full flex items-center gap-2">
+                            <span class="w-20 text-[11px] font-bold text-orange-600 text-right shrink-0">次級肉/雜食</span>
+                            <div class="flex-1 flex justify-center">
+                                <div id="pyrSecondary" class="h-6 bg-gradient-to-r from-orange-400 to-amber-500 rounded-md flex items-center justify-center text-white text-xs font-black transition-all duration-300 shadow-sm" style="width: 40%; min-width: 36px;">22</div>
+                            </div>
+                        </div>
+                        <!-- 草食性動物 -->
+                        <div class="w-full flex items-center gap-2">
+                            <span class="w-20 text-[11px] font-bold text-sky-600 text-right shrink-0">草食性動物</span>
+                            <div class="flex-1 flex justify-center">
+                                <div id="pyrHerbivore" class="h-6 bg-gradient-to-r from-sky-400 to-blue-500 rounded-md flex items-center justify-center text-white text-xs font-black transition-all duration-300 shadow-sm" style="width: 68%; min-width: 36px;">48</div>
+                            </div>
+                        </div>
+                        <!-- 生產者 -->
+                        <div class="w-full flex items-center gap-2">
+                            <span class="w-20 text-[11px] font-bold text-emerald-600 text-right shrink-0">生產者(植物)</span>
+                            <div class="flex-1 flex justify-center">
+                                <div id="pyrProducer" class="h-6 bg-gradient-to-r from-emerald-400 to-green-500 rounded-md flex items-center justify-center text-white text-xs font-black transition-all duration-300 shadow-sm" style="width: 95%; min-width: 36px;">95</div>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="pyramidInsight" class="text-[11px] text-slate-500 mt-2 bg-slate-50 rounded-lg px-2.5 py-1.5 leading-relaxed">
+                        💡 能量沿食物鏈向上傳遞會逐層消耗，因此通常生產者最多、頂級肉食動物最少。
+                    </p>
+                </div>
+
+                <!-- 2. 族群趨勢折線圖 -->
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <h2 class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                            📈 營養層數量變化趨勢
+                        </h2>
+                        <div class="flex items-center gap-2 text-[10px] font-bold">
+                            <span class="text-emerald-600">●植物</span>
+                            <span class="text-sky-500">●草食</span>
+                            <span class="text-orange-500">●次級</span>
+                            <span class="text-rose-500">●頂級</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-32 bg-slate-50 rounded-xl border border-slate-100 overflow-hidden relative">
+                        <canvas id="chartCanvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+                <!-- 3. 生態觀察日誌 -->
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
+                    <h2 class="text-sm font-black text-slate-800 mb-1.5 flex items-center gap-1.5">
+                        📋 生態觀測日誌
+                    </h2>
+                    <div id="eventLog" class="h-24 overflow-y-auto space-y-1 text-xs pr-1">
+                        <!-- 動態插入紀錄 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 下方：12 種物種數量調整控制台 -->
+        <section class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                        🐾 物種數量調控中心 <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">共 12 種生物</span>
+                    </h2>
+                    <p class="text-xs text-slate-500">點擊「+ / -」即時投放或移除生物，觀察食物鏈引發的連鎖反應！</p>
+                </div>
+                <!-- 營養層級快速篩選 -->
+                <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <button onclick="filterTrophic('all')" data-filter="all" class="filter-btn px-2.5 py-1 rounded-lg bg-slate-800 text-white">全部 (12)</button>
+                    <button onclick="filterTrophic('producer')" data-filter="producer" class="filter-btn px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100">🌱 生產者 (3)</button>
+                    <button onclick="filterTrophic('herbivore')" data-filter="herbivore" class="filter-btn px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100">🐇 草食性 (4)</button>
+                    <button onclick="filterTrophic('secondary')" data-filter="secondary" class="filter-btn px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-100">🐸 次級消費者 (3)</button>
+                    <button onclick="filterTrophic('apex')" data-filter="apex" class="filter-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100">🐺 頂級掠食者 (2)</button>
+                </div>
+            </div>
+
+            <!-- 12 張物種卡片網格 -->
+            <div id="speciesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                <!-- 由 JavaScript 動態生成 -->
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== 彈出視窗區 (取代 alert/confirm) ==================== -->
+
+    <!-- 1. 突發事件選擇器 (沙盒模式使用) -->
+    <div id="eventPickerModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-amber-50">
+                <div>
+                    <h3 class="text-lg font-black text-slate-800">⚡ 觸發突發生態事件</h3>
+                    <p class="text-xs text-slate-600">選擇任一環境變數或人為干擾，觀察對整個食物網的衝擊！</p>
+                </div>
+                <button onclick="closeModal('eventPickerModal')" class="w-8 h-8 rounded-full bg-white text-slate-500 hover:text-slate-800 font-bold shadow-sm">✕</button>
+            </div>
+            <div id="eventPickerList" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- 動態填入 10 種事件 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 食物網圖鑑 Modal -->
+    <div id="foodWebModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-indigo-50">
+                <div>
+                    <h3 class="text-lg font-black text-slate-800">🕸️ 12 種生物食物網關係圖鑑</h3>
+                    <p class="text-xs text-slate-600">了解每種生物的食物來源與天敵，掌握生態平衡關鍵！</p>
+                </div>
+                <button onclick="closeModal('foodWebModal')" class="w-8 h-8 rounded-full bg-white text-slate-500 hover:text-slate-800 font-bold shadow-sm">✕</button>
+            </div>
+            <div id="foodWebList" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 動態生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 科學說明與玩法指引 Modal -->
+    <div id="guideModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-emerald-50">
+                <h3 class="text-lg font-black text-slate-800">📖 遊戲玩法與科學概念</h3>
+                <button onclick="closeModal('guideModal')" class="w-8 h-8 rounded-full bg-white text-slate-500 hover:text-slate-800 font-bold shadow-sm">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-700 leading-relaxed">
+                <div class="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100">
+                    <h4 class="font-black text-emerald-800 mb-1">🧪 玩法一：沙盒模擬模式</h4>
+                    <p class="text-xs sm:text-sm">擁有無限能量，可隨時增減 12 種生物數量，並可手動觸發「人類獵殺灰狼」、「嚴重乾旱」等 10 種突發事件，驗證課本中的食物鏈變化！</p>
+                </div>
+                <div class="bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-100">
+                    <h4 class="font-black text-indigo-800 mb-1">🏆 玩法二：生態平衡挑戰模式</h4>
+                    <p class="text-xs sm:text-sm">大自然會隨機爆發各種突發事件！你需要消耗會隨時間回復的「生態干預能量」，適時復育瀕危物種或控制過多物種，維持「生態平衡指數 ≥ 50%」並成功撐過 <b>100 天</b>！</p>
+                </div>
+                <div class="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-100">
+                    <h4 class="font-black text-amber-800 mb-1">💡 課本思考題實驗室</h4>
+                    <ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm">
+                        <li><b>為何肉食性動物數量通常最少？</b> 觀察右側「生態金字塔」，因為能量在食物鏈向上傳遞時會大量消耗，需要大量植物與草食動物才能養活少量掠食者。</li>
+                        <li><b>如果灰狼被人類大量獵殺？</b> 按下「🔫 課本情境：獵殺灰狼」，觀察：<b>狼減少 → 野兔與鹿暴增 → 牧草與漿果劇減</b>！</li>
+                    </ul>
+                </div>
+                <button onclick="closeModal('guideModal')" class="w-full game-btn bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 rounded-xl font-black">
+                    開始探索生態世界！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 挑戰結束結算 Modal (勝利 / 失敗) -->
+    <div id="resultModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 text-center shadow-2xl border-4 border-emerald-100">
+            <div id="resultIcon" class="text-6xl mb-3">🏆</div>
+            <h3 id="resultTitle" class="text-2xl font-black text-slate-800 mb-2">生態守護成功！</h3>
+            <p id="resultDesc" class="text-sm text-slate-600 mb-5 leading-relaxed">你成功帶領這片草原度過了 100 天的考驗！</p>
+            <div class="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-2xl mb-5">
+                <div>
+                    <div class="text-[11px] text-slate-400 font-bold">存活天數</div>
+                    <div id="resDays" class="text-lg font-black text-slate-800">100</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 font-bold">存活物種</div>
+                    <div id="resSpecies" class="text-lg font-black text-emerald-600">12/12</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 font-bold">平均平衡</div>
+                    <div id="resAvgBalance" class="text-lg font-black text-indigo-600">85%</div>
+                </div>
+            </div>
+            <div class="flex gap-2.5">
+                <button onclick="closeModal('resultModal'); resetEcosystem();"
+                    class="flex-1 game-btn bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 rounded-xl font-black text-sm">
+                    🔄 再挑戰一次
+                </button>
+                <button onclick="closeModal('resultModal'); switchMode('sandbox');"
+                    class="flex-1 game-btn bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-black text-sm">
+                    🧪 進入沙盒模式
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 輕量提示 Toast -->
+    <div id="toastMsg" class="hidden fixed bottom-5 right-5 z-50 bg-slate-800 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold transition-opacity">
+        提示訊息
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 生態鏈大冒險 - 核心模擬引擎與遊戲邏輯
+         * 包含：12種物種定義、10種突發事件、Canvas 2D 實時生態模擬、雙模式控制、音效合成
+         * ============================================================================
+         */
+
+        // -------------------- 1. 12 種物種資料庫 ——————————
+        // 橫跨四個營養層級：生產者(3)、草食性(4)、次級消費者(3)、頂級掠食者(2)
+        const SPECIES_DATA = [
+            // 生產者 (Producers)
+            {
+                id: 'grass', name: '草原牧草', emoji: '🌿', trophic: 'producer',
+                color: '#16a34a', bgClass: 'bg-emerald-50', borderClass: 'border-emerald-200',
+                initCount: 42, maxCap: 90, speed: 0, energyCost: 2,
+                eats: [], eatenBy: ['grasshopper', 'rabbit', 'deer'],
+                desc: '基礎生產者，透過光合作用生長，為多數草食動物提供食物。'
+            },
+            {
+                id: 'berry', name: '野生漿果', emoji: '🫐', trophic: 'producer',
+                color: '#2563eb', bgClass: 'bg-emerald-50', borderClass: 'border-emerald-200',
+                initCount: 24, maxCap: 55, speed: 0, energyCost: 2,
+                eats: [], eatenBy: ['rabbit', 'mouse', 'bird', 'deer'],
+                desc: '營養豐富的灌木果實，深受野兔、田鼠、鳥類與鹿的喜愛。'
+            },
+            {
+                id: 'grain', name: '稻穀作物', emoji: '🌾', trophic: 'producer',
+                color: '#ca8a04', bgClass: 'bg-emerald-50', borderClass: 'border-emerald-200',
+                initCount: 24, maxCap: 55, speed: 0, energyCost: 2,
+                eats: [], eatenBy: ['grasshopper', 'mouse', 'bird'],
+                desc: '高能量禾本植物，是蝗蟲、田鼠與食蟲鳥的重要糧食。'
+            },
+
+            // 初級消費者 / 草食性動物 (Herbivores)
+            {
+                id: 'grasshopper', name: '蝗蟲', emoji: '🦗', trophic: 'herbivore',
+                color: '#65a30d', bgClass: 'bg-sky-50', borderClass: 'border-sky-200',
+                initCount: 16, maxCap: 45, speed: 1.5, energyCost: 4,
+                eats: ['grass', 'grain'], eatenBy: ['frog', 'bird'],
+                desc: '繁殖力極強的草食昆蟲，若天敵減少容易引發蝗災。'
+            },
+            {
+                id: 'rabbit', name: '野兔', emoji: '🐇', trophic: 'herbivore',
+                color: '#0284c7', bgClass: 'bg-sky-50', borderClass: 'border-sky-200',
+                initCount: 14, maxCap: 40, speed: 1.45, energyCost: 5,
+                eats: ['grass', 'berry'], eatenBy: ['wolf', 'eagle', 'snake'],
+                desc: '課本經典物種！繁殖快速，若灰狼減少會大量啃食牧草。'
+            },
+            {
+                id: 'mouse', name: '田鼠', emoji: '🐭', trophic: 'herbivore',
+                color: '#64748b', bgClass: 'bg-sky-50', borderClass: 'border-sky-200',
+                initCount: 12, maxCap: 38, speed: 1.35, energyCost: 4,
+                eats: ['grain', 'berry'], eatenBy: ['snake', 'eagle'],
+                desc: '小型囓齒動物，連結植物與蛇、老鷹等掠食者的重要環節。'
+            },
+            {
+                id: 'deer', name: '梅花鹿', emoji: '🦌', trophic: 'herbivore',
+                color: '#b45309', bgClass: 'bg-sky-50', borderClass: 'border-sky-200',
+                initCount: 7, maxCap: 22, speed: 1.25, energyCost: 7,
+                eats: ['grass', 'berry'], eatenBy: ['wolf'],
+                desc: '大型草食動物，食量大但繁殖較慢，主要天敵為灰狼。'
+            },
+
+            // 次級消費者 / 小型肉食與雜食動物 (Secondary Consumers)
+            {
+                id: 'frog', name: '青蛙', emoji: '🐸', trophic: 'secondary',
+                color: '#15803d', bgClass: 'bg-orange-50', borderClass: 'border-orange-200',
+                initCount: 9, maxCap: 26, speed: 1.2, energyCost: 6,
+                eats: ['grasshopper'], eatenBy: ['snake'],
+                desc: '捕蟲能手！能有效抑制蝗蟲數量，同時也是毒蛇的獵物。'
+            },
+            {
+                id: 'bird', name: '食蟲鳥', emoji: '🐦', trophic: 'secondary',
+                color: '#0ea5e9', bgClass: 'bg-orange-50', borderClass: 'border-orange-200',
+                initCount: 9, maxCap: 26, speed: 1.7, energyCost: 6,
+                eats: ['grasshopper', 'grain', 'berry'], eatenBy: ['eagle', 'snake'],
+                desc: '雜食性飛鳥，既吃昆蟲也吃果實穀物，幫助控制害蟲。'
+            },
+            {
+                id: 'snake', name: '毒蛇', emoji: '🐍', trophic: 'secondary',
+                color: '#ea580c', bgClass: 'bg-orange-50', borderClass: 'border-orange-200',
+                initCount: 6, maxCap: 18, speed: 1.3, energyCost: 8,
+                eats: ['frog', 'mouse', 'rabbit', 'bird'], eatenBy: ['eagle'],
+                desc: '中層肉食動物，控制田鼠與青蛙數量，天敵是老鷹。'
+            },
+
+            // 頂級消費者 / 頂級掠食者 (Apex Predators)
+            {
+                id: 'wolf', name: '灰狼', emoji: '🐺', trophic: 'apex',
+                color: '#dc2626', bgClass: 'bg-rose-50', borderClass: 'border-rose-200',
+                initCount: 4, maxCap: 14, speed: 1.65, energyCost: 12,
+                eats: ['rabbit', 'deer'], eatenBy: [],
+                desc: '課本經典頂級掠食者！控制野兔與鹿群，間接保護草原植物。'
+            },
+            {
+                id: 'eagle', name: '老鷹', emoji: '🦅', trophic: 'apex',
+                color: '#991b1b', bgClass: 'bg-rose-50', borderClass: 'border-rose-200',
+                initCount: 4, maxCap: 12, speed: 1.9, energyCost: 12,
+                eats: ['snake', 'mouse', 'rabbit', 'bird'], eatenBy: [],
+                desc: '空中霸主，視野極佳，負責平衡中小型動物與蛇類族群。'
+            }
+        ];
+
+        const SPECIES_MAP = {};
+        SPECIES_DATA.forEach(s => SPECIES_MAP[s.id] = s);
+
+        const TROPHIC_LABELS = {
+            producer: '生產者',
+            herbivore: '草食性動物',
+            secondary: '次級消費者',
+            apex: '頂級掠食者'
+        };
+
+        // -------------------- 2. 10 種突發生態事件資料庫 ——————————
+        const RANDOM_EVENTS = [
+            {
+                id: 'wolf_hunt',
+                title: '人類大量獵殺灰狼 (課本情境一)',
+                icon: '🔫',
+                desc: '獵人進入草原大量捕殺灰狼！觀察野兔與植物接下來會發生什麼變化？',
+                duration: 14,
+                weather: 'alert',
+                onStart: () => {
+                    removeRandomEntities('wolf', 0.85, 1); // 移除 85% 灰狼
+                    addLog('🔫 獵人大量獵殺灰狼，灰狼族群驟減！', 'text-rose-600 font-bold');
+                },
+                plantGrowthMod: 1.0,
+                animalDrainMod: 1.0
+            },
+            {
+                id: 'drought',
+                title: '嚴重乾旱缺水',
+                icon: '🏜️',
+                desc: '連日酷熱無雨，植物生長大幅減緩並枯萎，草食動物面臨糧食危機。',
+                duration: 15,
+                weather: 'drought',
+                onStart: () => {
+                    removeRandomEntities('grass', 0.35);
+                    removeRandomEntities('berry', 0.3);
+                    removeRandomEntities('grain', 0.35);
+                    addLog('🏜️ 嚴重乾旱襲擊，草原植物大幅枯萎！', 'text-amber-600 font-bold');
+                },
+                plantGrowthMod: 0.25,
+                animalDrainMod: 1.25
+            },
+            {
+                id: 'heavy_rain',
+                title: '豐沛春雨滋養',
+                icon: '🌧️',
+                desc: '充沛雨水降臨！牧草、漿果與稻穀進入爆發期，青蛙也特別活躍。',
+                duration: 14,
+                weather: 'rain',
+                onStart: () => {
+                    spawnEntities('grass', 14);
+                    spawnEntities('berry', 8);
+                    spawnEntities('grain', 8);
+                    spawnEntities('frog', 3);
+                    addLog('🌧️ 春雨滋潤大地，植物茂盛生長！', 'text-emerald-600 font-bold');
+                },
+                plantGrowthMod: 2.2,
+                animalDrainMod: 0.9
+            },
+            {
+                id: 'locust_swarm',
+                title: '外來蝗蟲過境',
+                icon: '🌪️',
+                desc: '大批遷徙蝗蟲湧入草原，瘋狂啃食牧草與稻穀作物！',
+                duration: 12,
+                weather: 'wind',
+                onStart: () => {
+                    spawnEntities('grasshopper', 18);
+                    addLog('🌪️ 蝗蟲群過境，農作物與牧草告急！', 'text-orange-600 font-bold');
+                },
+                plantGrowthMod: 0.8,
+                animalDrainMod: 1.0
+            },
+            {
+                id: 'wildfire',
+                title: '森林與草原大火',
+                icon: '🔥',
+                desc: '乾燥天氣引發野火，燒毀部分植物並迫使地面動物傷亡逃竄。',
+                duration: 10,
+                weather: 'fire',
+                onStart: () => {
+                    removeRandomEntities('grass', 0.45);
+                    removeRandomEntities('berry', 0.45);
+                    removeRandomEntities('rabbit', 0.3);
+                    removeRandomEntities('deer', 0.3);
+                    removeRandomEntities('snake', 0.25);
+                    addLog('🔥 突發草原野火，植物與地面生物受損！', 'text-red-600 font-bold');
+                },
+                plantGrowthMod: 0.4,
+                animalDrainMod: 1.3
+            },
+            {
+                id: 'pesticide',
+                title: '農田農藥污染',
+                icon: '☣️',
+                desc: '過量農藥流進生態系，大量殺死蝗蟲與青蛙，並透過食物鏈毒害食蟲鳥與老鷹！',
+                duration: 13,
+                weather: 'toxic',
+                onStart: () => {
+                    removeRandomEntities('grasshopper', 0.65);
+                    removeRandomEntities('frog', 0.55);
+                    removeRandomEntities('bird', 0.4);
+                    removeRandomEntities('eagle', 0.4);
+                    addLog('☣️ 農藥污染擴散，昆蟲與高階掠食者受害！', 'text-purple-600 font-bold');
+                },
+                plantGrowthMod: 0.9,
+                animalDrainMod: 1.15
+            },
+            {
+                id: 'rabbit_boom',
+                title: '暖冬野兔繁殖季',
+                icon: '🐇',
+                desc: '異常溫暖的冬季讓野兔與田鼠存活率大增，數量突然暴漲！',
+                duration: 12,
+                weather: 'sun',
+                onStart: () => {
+                    spawnEntities('rabbit', 12);
+                    spawnEntities('mouse', 10);
+                    addLog('🐇 暖冬效應，野兔與田鼠數量大爆發！', 'text-sky-600 font-bold');
+                },
+                plantGrowthMod: 1.1,
+                animalDrainMod: 0.95
+            },
+            {
+                id: 'plague',
+                title: '草食動物傳染病',
+                icon: '🦠',
+                desc: '一種針對哺乳類草食動物的疫病爆發，野兔與梅花鹿數量銳減。',
+                duration: 13,
+                weather: 'fog',
+                onStart: () => {
+                    removeRandomEntities('rabbit', 0.55);
+                    removeRandomEntities('deer', 0.5);
+                    addLog('🦠 傳染病蔓延，野兔與梅花鹿數量大減！', 'text-rose-500 font-bold');
+                },
+                plantGrowthMod: 1.0,
+                animalDrainMod: 1.2
+            },
+            {
+                id: 'conservation',
+                title: '政府設立生態保育區',
+                icon: '🛡️',
+                desc: '保育計畫啟動！瀕危的頂級掠食者與梅花鹿獲得保護與復育。',
+                duration: 14,
+                weather: 'sun',
+                onStart: () => {
+                    spawnEntities('wolf', 2);
+                    spawnEntities('eagle', 2);
+                    spawnEntities('deer', 3);
+                    spawnEntities('grass', 10);
+                    addLog('🛡️ 生態保育區發揮作用，珍稀物種獲復育！', 'text-teal-600 font-bold');
+                },
+                plantGrowthMod: 1.35,
+                animalDrainMod: 0.85
+            },
+            {
+                id: 'cold_snap',
+                title: '極端寒流來襲',
+                icon: '❄️',
+                desc: '氣溫驟降！變溫動物（青蛙、毒蛇、蝗蟲）活動力大減且容易凍死。',
+                duration: 14,
+                weather: 'snow',
+                onStart: () => {
+                    removeRandomEntities('frog', 0.5);
+                    removeRandomEntities('snake', 0.45);
+                    removeRandomEntities('grasshopper', 0.5);
+                    addLog('❄️ 寒流降臨，青蛙、毒蛇與蝗蟲大幅減少！', 'text-cyan-600 font-bold');
+                },
+                plantGrowthMod: 0.45,
+                animalDrainMod: 1.35
+            }
+        ];
+
+        // -------------------- 3. 遊戲狀態變數 ——————————
+        let gameMode = 'sandbox'; // 'sandbox' | 'challenge'
+        let isPaused = false;
+        let simSpeed = 1; // 1, 2, 3
+        let soundEnabled = true;
+        let currentFilter = 'all';
+
+        let entities = [];
+        let particles = []; // 特效粒子（吃東西、繁殖、雨滴、雪花、火星）
+        let dayCount = 1;
+        let dayTimer = 0; // 每 1.6 秒為 1 天
+        const SECONDS_PER_DAY = 1.6;
+
+        // 挑戰模式專屬狀態
+        let ecoEnergy = 50;
+        const MAX_ENERGY = 100;
+        let balanceScore = 100;
+        let balanceHistorySum = 0;
+        let balanceHistoryCount = 0;
+        let collapseCountdown = 10;
+        let isCollapsing = false;
+        const CHALLENGE_TARGET_DAYS = 100;
+        let gameEnded = false;
+
+        // 突發事件狀態
+        let activeEvent = null;
+        let eventRemainingTime = 0;
+        let nextAutoEventTimer = 16; // 秒
+
+        // 折線圖歷史數據
+        let chartHistory = []; // { producer, herbivore, secondary, apex }
+        const MAX_CHART_POINTS = 55;
+
+        // Canvas 變數
+        let canvas, ctx, chartCanvas, chartCtx;
+        let canvasWidth = 800, canvasHeight = 440;
+        let lastFrameTime = 0;
+        let uiUpdateTimer = 0;
+
+        // Web Audio API 音效
+        let audioCtx = null;
+
+        function playTone(freq, type = 'sine', duration = 0.12, vol = 0.08) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // 忽略瀏覽器音訊自動播放限制錯誤
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('btnSound').textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playTone(520, 'sine', 0.1);
+        }
+
+        // -------------------- 4. 生物個體類別 (Entity) ——————————
+        class Entity {
+            constructor(speciesId, x, y) {
+                this.speciesId = speciesId;
+                this.data = SPECIES_MAP[speciesId];
+                this.x = x !== undefined ? x : 24 + Math.random() * (canvasWidth - 48);
+                this.y = y !== undefined ? y : 32 + Math.random() * (canvasHeight - 64);
+                this.vx = (Math.random() - 0.5) * 1.2;
+                this.vy = (Math.random() - 0.5) * 1.2;
+                this.energy = 60 + Math.random() * 30;
+                this.age = 0;
+                this.reproCooldown = 4 + Math.random() * 6;
+                this.size = this.data.trophic === 'producer' ? 18 :
+                            this.data.trophic === 'apex' ? 24 : 20;
+                this.bobPhase = Math.random() * Math.PI * 2;
+                this.alive = true;
+            }
+
+            update(dt, counts) {
+                if (!this.alive) return;
+                this.age += dt;
+                this.bobPhase += dt * 4;
+                if (this.reproCooldown > 0) this.reproCooldown -= dt;
+
+                // 生產者（植物）邏輯：不移動，依環境條件自然繁衍
+                if (this.data.trophic === 'producer') {
+                    const growthMod = activeEvent ? activeEvent.plantGrowthMod : 1.0;
+                    const currentCount = counts[this.speciesId] || 0;
+                    if (this.reproCooldown <= 0 && currentCount < this.data.maxCap) {
+                        // 邏輯斯諦生長機率
+                        const spaceFactor = 1 - (currentCount / this.data.maxCap);
+                        if (Math.random() < 0.16 * growthMod * spaceFactor * dt * 2.5) {
+                            const nx = Math.max(20, Math.min(canvasWidth - 20, this.x + (Math.random() - 0.5) * 90));
+                            const ny = Math.max(30, Math.min(canvasHeight - 25, this.y + (Math.random() - 0.5) * 90));
+                            entities.push(new Entity(this.speciesId, nx, ny));
+                            counts[this.speciesId]++;
+                            this.reproCooldown = 6 + Math.random() * 5;
+                        }
+                    }
+                    return;
+                }
+
+                // 動物邏輯：能量消耗、覓食、躲避天敵、繁殖
+                const drainMod = activeEvent ? activeEvent.animalDrainMod : 1.0;
+                const baseDrain = this.data.trophic === 'apex' ? 3.2 :
+                                  this.data.trophic === 'secondary' ? 3.6 : 4.0;
+                this.energy -= baseDrain * drainMod * dt;
+
+                if (this.energy <= 0 || this.age > 110) {
+                    this.alive = false;
+                    spawnEffectParticle(this.x, this.y, '💀', '#94a3b8');
+                    return;
+                }
+
+                // 尋找食物或躲避天敵
+                let target = null;
+                let nearestDist = 170;
+                let predator = null;
+                let nearestPredDist = 75;
+
+                // 隨機抽樣檢查，確保流暢度
+                for (let i = 0; i < entities.length; i++) {
+                    const other = entities[i];
+                    if (!other.alive || other === this) continue;
+
+                    const dx = other.x - this.x;
+                    const dy = other.y - this.y;
+                    const distSq = dx * dx + dy * dy;
+
+                    // 檢查是否為天敵
+                    if (this.data.eatenBy.includes(other.speciesId) && distSq < nearestPredDist * nearestPredDist) {
+                        nearestPredDist = Math.sqrt(distSq);
+                        predator = other;
+                    }
+
+                    // 飢餓時尋找獵物/食物
+                    if (this.energy < 78 && this.data.eats.includes(other.speciesId) && distSq < nearestDist * nearestDist) {
+                        nearestDist = Math.sqrt(distSq);
+                        target = other;
+                    }
+                }
+
+                const speed = this.data.speed * 42; // 像素/秒
+
+                if (predator) {
+                    // 逃離天敵
+                    const dx = this.x - predator.x;
+                    const dy = this.y - predator.y;
+                    const len = Math.hypot(dx, dy) || 1;
+                    this.vx = (dx / len) * speed * 1.15;
+                    this.vy = (dy / len) * speed * 1.15;
+                } else if (target) {
+                    // 追逐食物
+                    const dx = target.x - this.x;
+                    const dy = target.y - this.y;
+                    const len = Math.hypot(dx, dy) || 1;
+                    this.vx = (dx / len) * speed * 1.1;
+                    this.vy = (dy / len) * speed * 1.1;
+
+                    // 接觸並捕食
+                    if (len < 18) {
+                        target.alive = false;
+                        const gain = target.data.trophic === 'producer' ? 34 : 46;
+                        this.energy = Math.min(100, this.energy + gain);
+                        spawnEffectParticle(target.x, target.y, '✨', '#fbbf24');
+                    }
+                } else {
+                    // 悠閒漫步
+                    if (Math.random() < 0.04) {
+                        const angle = Math.random() * Math.PI * 2;
+                        this.vx = Math.cos(angle) * speed * 0.55;
+                        this.vy = Math.sin(angle) * speed * 0.55;
+                    }
+                }
+
+                // 更新位置與邊界反彈
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+
+                if (this.x < 18) { this.x = 18; this.vx = Math.abs(this.vx); }
+                if (this.x > canvasWidth - 18) { this.x = canvasWidth - 18; this.vx = -Math.abs(this.vx); }
+                if (this.y < 26) { this.y = 26; this.vy = Math.abs(this.vy); }
+                if (this.y > canvasHeight - 20) { this.y = canvasHeight - 20; this.vy = -Math.abs(this.vy); }
+
+                // 能量充足時繁殖
+                const currentCount = counts[this.speciesId] || 0;
+                if (this.energy > 80 && this.reproCooldown <= 0 && currentCount < this.data.maxCap) {
+                    this.energy -= 35;
+                    this.reproCooldown = this.data.trophic === 'apex' ? 14 :
+                                         this.data.trophic === 'secondary' ? 10 : 7;
+                    entities.push(new Entity(this.speciesId, this.x + (Math.random() - 0.5) * 20, this.y + (Math.random() - 0.5) * 20));
+                    counts[this.speciesId]++;
+                    spawnEffectParticle(this.x, this.y - 10, '+1', '#22c55e');
+                }
+            }
+
+            draw(ctx) {
+                const bob = this.data.trophic === 'producer'
+                    ? Math.sin(this.bobPhase * 0.5) * 1.5
+                    : Math.abs(Math.sin(this.bobPhase)) * 3;
+
+                // 地面微陰影
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y + 8, this.size * 0.4, this.size * 0.18, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 繪製生物 Emoji
+                ctx.font = `${this.size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.data.emoji, this.x, this.y - bob);
+
+                // 飢餓警示小紅點 (僅動物低能量時顯示)
+                if (this.data.trophic !== 'producer' && this.energy < 25) {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(this.x + 9, this.y - 10, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // -------------------- 5. 視覺特效粒子 ——————————
+        function spawnEffectParticle(x, y, text, color) {
+            if (particles.length > 60) return;
+            particles.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+        }
+
+        function updateAndDrawParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.y -= 24 * dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = p.life / p.maxLife;
+                ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+                ctx.fillStyle = p.color;
+                ctx.textAlign = 'center';
+                ctx.fillText(p.text, p.x, p.y);
+                ctx.restore();
+            }
+        }
+
+        // -------------------- 6. 場景背景與天氣繪製 ——————————
+        function drawEnvironment() {
+            const weather = activeEvent ? activeEvent.weather : 'sun';
+
+            // 依天氣調整草原底色
+            let grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+            if (weather === 'drought') {
+                grad.addColorStop(0, '#fef3c7');
+                grad.addColorStop(1, '#fde68a');
+            } else if (weather === 'fire') {
+                grad.addColorStop(0, '#fee2e2');
+                grad.addColorStop(1, '#fed7aa');
+            } else if (weather === 'snow') {
+                grad.addColorStop(0, '#e0f2fe');
+                grad.addColorStop(1, '#f1f5f9');
+            } else if (weather === 'rain') {
+                grad.addColorStop(0, '#d1fae5');
+                grad.addColorStop(1, '#a7f3d0');
+            } else if (weather === 'toxic') {
+                grad.addColorStop(0, '#f3e8ff');
+                grad.addColorStop(1, '#dcfce7');
+            } else {
+                grad.addColorStop(0, '#ecfdf5');
+                grad.addColorStop(0.5, '#dcfce7');
+                grad.addColorStop(1, '#bbf7d0');
+            }
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            // 柔和地形丘陵與小池塘裝飾
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.beginPath();
+            ctx.ellipse(canvasWidth * 0.2, canvasHeight * 0.85, canvasWidth * 0.35, 70, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(canvasWidth * 0.82, canvasHeight * 0.25, canvasWidth * 0.28, 60, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 小池塘 (供青蛙與生態點綴)
+            ctx.fillStyle = weather === 'drought' ? 'rgba(180, 198, 210, 0.45)' : 'rgba(56, 189, 248, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(canvasWidth * 0.52, canvasHeight * 0.55, 68, 34, -0.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 動態天氣濾鏡特效
+            const t = performance.now() * 0.001;
+            if (weather === 'rain') {
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
+                ctx.lineWidth = 1.5;
+                for (let i = 0; i < 35; i++) {
+                    const rx = ((i * 73 + t * 220) % canvasWidth);
+                    const ry = ((i * 59 + t * 380) % canvasHeight);
+                    ctx.beginPath();
+                    ctx.moveTo(rx, ry);
+                    ctx.lineTo(rx - 4, ry + 12);
+                    ctx.stroke();
+                }
+            } else if (weather === 'snow') {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                for (let i = 0; i < 40; i++) {
+                    const sx = ((i * 89 + Math.sin(t + i) * 30 + canvasWidth) % canvasWidth);
+                    const sy = ((i * 47 + t * 70) % canvasHeight);
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (weather === 'fire') {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+                for (let i = 0; i < 25; i++) {
+                    const fx = ((i * 97 + Math.sin(t * 2 + i) * 20) % canvasWidth);
+                    const fy = canvasHeight - ((i * 61 + t * 90) % canvasHeight);
+                    ctx.beginPath();
+                    ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // -------------------- 7. 生態平衡指數計算 ——————————
+        function calculateEcosystemMetrics(counts) {
+            let producerCount = 0, herbivoreCount = 0, secondaryCount = 0, apexCount = 0;
+            let aliveSpecies = 0;
+            let totalPop = 0;
+
+            SPECIES_DATA.forEach(s => {
+                const c = counts[s.id] || 0;
+                totalPop += c;
+                if (c > 0) aliveSpecies++;
+                if (s.trophic === 'producer') producerCount += c;
+                else if (s.trophic === 'herbivore') herbivoreCount += c;
+                else if (s.trophic === 'secondary') secondaryCount += c;
+                else if (s.trophic === 'apex') apexCount += c;
+            });
+
+            // 1. 多樣性得分 (滿分 50)：每滅絕一種扣分
+            const diversityScore = (aliveSpecies / SPECIES_DATA.length) * 50;
+
+            // 2. 金字塔健康得分 (滿分 30)
+            let pyramidScore = 30;
+            if (producerCount < herbivoreCount) pyramidScore -= 12; // 植物比草食少 -> 嚴重失衡
+            if (herbivoreCount < secondaryCount) pyramidScore -= 8;
+            if (secondaryCount < apexCount) pyramidScore -= 6;
+            if (producerCount < 15) pyramidScore -= 10;
+            pyramidScore = Math.max(0, pyramidScore);
+
+            // 3. 族群過密或瀕危懲罰 (滿分 20)
+            let healthScore = 20;
+            SPECIES_DATA.forEach(s => {
+                const c = counts[s.id] || 0;
+                if (c === 1) healthScore -= 1.5;
+                if (c > s.maxCap * 0.92) healthScore -= 2.5;
+            });
+            healthScore = Math.max(0, healthScore);
+
+            const totalBalance = Math.round(Math.min(100, Math.max(0, diversityScore + pyramidScore + healthScore)));
+
+            return {
+                producerCount, herbivoreCount, secondaryCount, apexCount,
+                aliveSpecies, totalPop, totalBalance
+            };
+        }
+
+        // -------------------- 8. 族群增減與事件系統 ——————————
+        function spawnEntities(speciesId, count) {
+            const spec = SPECIES_MAP[speciesId];
+            if (!spec) return;
+            for (let i = 0; i < count; i++) {
+                entities.push(new Entity(speciesId));
+            }
+        }
+
+        function removeRandomEntities(speciesId, ratio, minKeep = 0) {
+            const matches = entities.filter(e => e.alive && e.speciesId === speciesId);
+            const removeNum = Math.max(0, Math.floor(matches.length * ratio));
+            const actualRemove = Math.min(removeNum, Math.max(0, matches.length - minKeep));
+            for (let i = 0; i < actualRemove; i++) {
+                matches[i].alive = false;
+                spawnEffectParticle(matches[i].x, matches[i].y, '💥', '#ef4444');
+            }
+        }
+
+        // 玩家點擊卡片上的 + / - 按鈕
+        function adjustSpecies(speciesId, delta) {
+            if (gameEnded) return;
+            const spec = SPECIES_MAP[speciesId];
+            if (!spec) return;
+
+            // 挑戰模式需消耗生態干預能量
+            if (gameMode === 'challenge') {
+                const cost = spec.energyCost * Math.abs(delta);
+                if (ecoEnergy < cost) {
+                    showToast(`⚡ 干預能量不足！需要 ${cost} 點能量`);
+                    playTone(200, 'sawtooth', 0.15);
+                    return;
+                }
+                ecoEnergy -= cost;
+            }
+
+            if (delta > 0) {
+                spawnEntities(speciesId, delta);
+                playTone(620, 'sine', 0.08);
+            } else {
+                const matches = entities.filter(e => e.alive && e.speciesId === speciesId);
+                const toRemove = Math.min(Math.abs(delta), matches.length);
+                for (let i = 0; i < toRemove; i++) {
+                    matches[i].alive = false;
+                    spawnEffectParticle(matches[i].x, matches[i].y, '-1', '#ef4444');
+                }
+                playTone(340, 'triangle', 0.08);
+            }
+
+            updateUI();
+        }
+
+        function triggerEventById(eventId) {
+            const ev = RANDOM_EVENTS.find(e => e.id === eventId);
+            if (!ev) return;
+            closeModal('eventPickerModal');
+            startEvent(ev);
+        }
+
+        function startEvent(ev) {
+            activeEvent = ev;
+            eventRemainingTime = ev.duration;
+            ev.onStart();
+
+            // 顯示事件橫幅
+            const banner = document.getElementById('eventBanner');
+            document.getElementById('eventBannerIcon').textContent = ev.icon;
+            document.getElementById('eventBannerTitle').textContent = ev.title;
+            document.getElementById('eventBannerDesc').textContent = ev.desc;
+            document.getElementById('eventTimerBadge').textContent = `${Math.ceil(eventRemainingTime)}s`;
+            banner.classList.remove('hidden');
+            banner.classList.remove('event-banner-anim');
+            void banner.offsetWidth; // 重新觸發動畫
+            banner.classList.add('event-banner-anim');
+
+            document.getElementById('weatherIcon').textContent = ev.icon;
+            playTone(440, 'triangle', 0.12);
+            setTimeout(() => playTone(580, 'triangle', 0.18), 110);
+        }
+
+        function endEvent() {
+            if (!activeEvent) return;
+            addLog(`✅ 「${activeEvent.title}」的影響已結束，天氣恢復正常。`, 'text-slate-500');
+            activeEvent = null;
+            document.getElementById('eventBanner').classList.add('hidden');
+            document.getElementById('weatherIcon').textContent = '☀️';
+        }
+
+        // -------------------- 9. 遊戲模式切換與重置 ——————————
+        function switchMode(mode) {
+            gameMode = mode;
+            const btnSandbox = document.getElementById('btnModeSandbox');
+            const btnChallenge = document.getElementById('btnModeChallenge');
+
+            if (mode === 'sandbox') {
+                btnSandbox.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-emerald-500 text-white shadow-sm';
+                btnChallenge.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900';
+                document.getElementById('sandboxQuickTools').classList.remove('hidden');
+                document.getElementById('challengeQuickInfo').classList.add('hidden');
+                document.getElementById('challengeGoalText').classList.add('hidden');
+                document.getElementById('modeBadge').textContent = '自由實驗';
+                document.getElementById('modeBadge').className = 'inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700';
+                document.getElementById('energySubtext').textContent = '可隨意增減物種';
+            } else {
+                btnChallenge.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-indigo-500 text-white shadow-sm';
+                btnSandbox.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900';
+                document.getElementById('sandboxQuickTools').classList.add('hidden');
+                document.getElementById('challengeQuickInfo').classList.remove('hidden');
+                document.getElementById('challengeGoalText').classList.remove('hidden');
+                document.getElementById('modeBadge').textContent = '平衡挑戰';
+                document.getElementById('modeBadge').className = 'inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700';
+                document.getElementById('energySubtext').textContent = '隨時間緩慢回復';
+            }
+
+            renderSpeciesCards();
+            resetEcosystem();
+            showToast(mode === 'sandbox' ? '🧪 已切換至「沙盒模擬模式」' : '🏆 已開啟「生態平衡挑戰」！撐過 100 天吧！');
+        }
+
+        function resetEcosystem() {
+            entities = [];
+            particles = [];
+            dayCount = 1;
+            dayTimer = 0;
+            ecoEnergy = 55;
+            balanceScore = 100;
+            balanceHistorySum = 0;
+            balanceHistoryCount = 0;
+            collapseCountdown = 10;
+            isCollapsing = false;
+            gameEnded = false;
+            activeEvent = null;
+            nextAutoEventTimer = gameMode === 'challenge' ? 14 : 22;
+            chartHistory = [];
+
+            document.getElementById('eventBanner').classList.add('hidden');
+            document.getElementById('collapseWarningBanner').classList.add('hidden');
+            document.getElementById('weatherIcon').textContent = '☀️';
+            document.getElementById('eventLog').innerHTML = '';
+
+            // 生成初始 12 種生物
+            SPECIES_DATA.forEach(s => {
+                spawnEntities(s.id, s.initCount);
+            });
+
+            if (isPaused) togglePause();
+
+            addLog(gameMode === 'sandbox'
+                ? '🌱 沙盒世界已建立！共投放 12 種生物，開始自由觀察吧。'
+                : '🏆 平衡挑戰開始！隨機事件將陸續出現，請守護生態系 100 天！',
+                'text-emerald-700 font-bold');
+
+            updateUI();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            const btn = document.getElementById('btnPlayPause');
+            if (isPaused) {
+                btn.innerHTML = '▶️ 繼續';
+                btn.classList.replace('bg-emerald-500', 'bg-amber-500');
+                btn.classList.replace('hover:bg-emerald-600', 'hover:bg-amber-600');
+            } else {
+                btn.innerHTML = '⏸️ 暫停';
+                btn.classList.replace('bg-amber-500', 'bg-emerald-500');
+                btn.classList.replace('hover:bg-amber-600', 'hover:bg-amber-600');
+            }
+        }
+
+        function cycleSpeed() {
+            simSpeed = simSpeed === 1 ? 2 : (simSpeed === 2 ? 3 : 1);
+            document.getElementById('btnSpeed').textContent = `⏩ ${simSpeed}x 速度`;
+        }
+
+        // -------------------- 10. UI 渲染與互動高亮 ——————————
+        function renderSpeciesCards() {
+            const grid = document.getElementById('speciesGrid');
+            grid.innerHTML = '';
+
+            SPECIES_DATA.forEach(s => {
+                if (currentFilter !== 'all' && s.trophic !== currentFilter) return;
+
+                const card = document.createElement('div');
+                card.id = `card-${s.id}`;
+                card.className = `species-card ${s.bgClass} border-2 ${s.borderClass} rounded-2xl p-2.5 flex flex-col justify-between shadow-sm`;
+
+                // 滑鼠懸停時高亮顯示其獵物與天敵
+                card.addEventListener('mouseenter', () => highlightFoodRelations(s.id));
+                card.addEventListener('mouseleave', () => clearHighlights());
+
+                const costBadge = gameMode === 'challenge'
+                    ? `<span class="text-[10px] font-bold text-sky-600 bg-white/80 px-1.5 py-0.5 rounded-md">⚡${s.energyCost}</span>`
+                    : `<span class="text-[10px] font-bold text-slate-400">${TROPHIC_LABELS[s.trophic].slice(0, 3)}</span>`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xl leading-none">${s.emoji}</span>
+                            <span class="font-black text-slate-800 text-xs sm:text-sm truncate">${s.name}</span>
+                        </div>
+                        ${costBadge}
+                    </div>
+                    <div class="flex items-baseline justify-between my-1">
+                        <span class="text-[10px] font-bold text-slate-500">目前數量</span>
+                        <span id="count-${s.id}" class="text-lg font-black text-slate-800">0</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 mt-1">
+                        <button onclick="adjustSpecies('${s.id}', -1)"
+                            class="game-btn bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl py-1 text-xs font-black">
+                            －1
+                        </button>
+                        <button onclick="adjustSpecies('${s.id}', 1)"
+                            class="game-btn bg-white hover:bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-xl py-1 text-xs font-black">
+                            ＋1
+                        </button>
+                    </div>
+                    ${gameMode === 'sandbox' ? `
+                    <div class="grid grid-cols-2 gap-1.5 mt-1">
+                        <button onclick="adjustSpecies('${s.id}', -5)"
+                            class="bg-rose-100/70 hover:bg-rose-200 text-rose-700 rounded-lg py-0.5 text-[10px] font-bold transition">
+                            －5
+                        </button>
+                        <button onclick="adjustSpecies('${s.id}', 5)"
+                            class="bg-emerald-100/70 hover:bg-emerald-200 text-emerald-700 rounded-lg py-0.5 text-[10px] font-bold transition">
+                            ＋5
+                        </button>
+                    </div>` : ''}
+                `;
+                grid.appendChild(card);
+            });
+            updateSpeciesCountsOnly();
+        }
+
+        function highlightFoodRelations(speciesId) {
+            clearHighlights();
+            const spec = SPECIES_MAP[speciesId];
+            if (!spec) return;
+            const selfCard = document.getElementById(`card-${speciesId}`);
+            if (selfCard) selfCard.classList.add('highlighted-self');
+
+            spec.eats.forEach(preyId => {
+                const el = document.getElementById(`card-${preyId}`);
+                if (el) el.classList.add('highlighted-prey');
+            });
+            spec.eatenBy.forEach(predId => {
+                const el = document.getElementById(`card-${predId}`);
+                if (el) el.classList.add('highlighted-predator');
+            });
+        }
+
+        function clearHighlights() {
+            SPECIES_DATA.forEach(s => {
+                const el = document.getElementById(`card-${s.id}`);
+                if (el) {
+                    el.classList.remove('highlighted-self', 'highlighted-prey', 'highlighted-predator');
+                }
+            });
+        }
+
+        function filterTrophic(trophic) {
+            currentFilter = trophic;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.filter === trophic) {
+                    btn.classList.add('ring-2', 'ring-slate-800', 'scale-105');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-slate-800', 'scale-105');
+                }
+            });
+            renderSpeciesCards();
+        }
+
+        function getCounts() {
+            const counts = {};
+            SPECIES_DATA.forEach(s => counts[s.id] = 0);
+            for (let i = 0; i < entities.length; i++) {
+                if (entities[i].alive) counts[entities[i].speciesId]++;
+            }
+            return counts;
+        }
+
+        function updateSpeciesCountsOnly() {
+            const counts = getCounts();
+            SPECIES_DATA.forEach(s => {
+                const el = document.getElementById(`count-${s.id}`);
+                if (el) {
+                    const c = counts[s.id];
+                    el.textContent = c;
+                    el.className = c === 0
+                        ? 'text-lg font-black text-rose-500'
+                        : 'text-lg font-black text-slate-800';
+                }
+            });
+        }
+
+        function updateUI() {
+            const counts = getCounts();
+            const m = calculateEcosystemMetrics(counts);
+            balanceScore = m.totalBalance;
+
+            // 頂部統計
+            document.getElementById('statDay').textContent = dayCount;
+            document.getElementById('statAliveSpecies').textContent = m.aliveSpecies;
+            document.getElementById('statTotalPop').textContent = m.totalPop;
+
+            // 干預能量顯示
+            const energyEl = document.getElementById('statEnergyDisplay');
+            if (gameMode === 'sandbox') {
+                energyEl.textContent = '∞ 無限';
+            } else {
+                energyEl.textContent = `${Math.floor(ecoEnergy)} / ${MAX_ENERGY}`;
+            }
+
+            // 平衡指數條與顏色
+            const bar = document.getElementById('statBalanceBar');
+            const txt = document.getElementById('statBalanceText');
+            const warn = document.getElementById('balanceWarning');
+            bar.style.width = `${balanceScore}%`;
+            txt.textContent = `${balanceScore}%`;
+
+            if (balanceScore >= 75) {
+                bar.className = 'h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-300';
+                txt.className = 'text-emerald-600 font-black text-sm';
+                warn.textContent = '狀態：生態系統和諧穩定';
+            } else if (balanceScore >= 50) {
+                bar.className = 'h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-300';
+                txt.className = 'text-amber-600 font-black text-sm';
+                warn.textContent = '狀態：部分族群波動，請注意觀察';
+            } else {
+                bar.className = 'h-full bg-gradient-to-r from-rose-500 to-red-600 rounded-full transition-all duration-300';
+                txt.className = 'text-rose-600 font-black text-sm';
+                warn.textContent = '狀態：⚠️ 嚴重失衡！有滅絕風險';
+            }
+
+            // 生態金字塔寬度更新
+            const maxLayer = Math.max(m.producerCount, m.herbivoreCount, m.secondaryCount, m.apexCount, 10);
+            const setPyr = (id, val) => {
+                const el = document.getElementById(id);
+                const pct = Math.max(14, Math.min(100, (val / maxLayer) * 100));
+                el.style.width = `${pct}%`;
+                el.textContent = val;
+            };
+            setPyr('pyrProducer', m.producerCount);
+            setPyr('pyrHerbivore', m.herbivoreCount);
+            setPyr('pyrSecondary', m.secondaryCount);
+            setPyr('pyrApex', m.apexCount);
+
+            // 金字塔動態教學評語
+            const insight = document.getElementById('pyramidInsight');
+            if (m.producerCount < m.herbivoreCount) {
+                insight.innerHTML = '⚠️ <b>倒金字塔警告：</b>草食動物比植物還多，植物即將被吃光！';
+                insight.className = 'text-[11px] text-rose-700 mt-2 bg-rose-50 rounded-lg px-2.5 py-1.5 leading-relaxed';
+            } else if (m.apexCount === 0) {
+                insight.innerHTML = '⚠️ <b>缺少頂級掠食者：</b>草食動物失去天敵控制，族群可能失控暴增！';
+                insight.className = 'text-[11px] text-amber-800 mt-2 bg-amber-50 rounded-lg px-2.5 py-1.5 leading-relaxed';
+            } else {
+                insight.innerHTML = '💡 <b>健康金字塔：</b>生產者數量最多，逐層向上遞減，維持能量穩定傳遞。';
+                insight.className = 'text-[11px] text-slate-600 mt-2 bg-slate-50 rounded-lg px-2.5 py-1.5 leading-relaxed';
+            }
+
+            updateSpeciesCountsOnly();
+            drawTrendChart();
+        }
+
+        // -------------------- 11. 趨勢折線圖繪製 ——————————
+        function drawTrendChart() {
+            if (!chartCtx) return;
+            const w = chartCanvas.width;
+            const h = chartCanvas.height;
+            chartCtx.clearRect(0, 0, w, h);
+
+            // 網格線
+            chartCtx.strokeStyle = '#e2e8f0';
+            chartCtx.lineWidth = 1;
+            for (let i = 1; i <= 3; i++) {
+                const y = (h / 4) * i;
+                chartCtx.beginPath();
+                chartCtx.moveTo(0, y);
+                chartCtx.lineTo(w, y);
+                chartCtx.stroke();
+            }
+
+            if (chartHistory.length < 2) return;
+
+            let maxVal = 30;
+            chartHistory.forEach(pt => {
+                maxVal = Math.max(maxVal, pt.producer, pt.herbivore, pt.secondary, pt.apex);
+            });
+
+            const drawLine = (key, color) => {
+                chartCtx.strokeStyle = color;
+                chartCtx.lineWidth = 2.2;
+                chartCtx.beginPath();
+                chartHistory.forEach((pt, idx) => {
+                    const x = (idx / (MAX_CHART_POINTS - 1)) * w;
+                    const y = h - 8 - ((pt[key] / maxVal) * (h - 16));
+                    if (idx === 0) chartCtx.moveTo(x, y);
+                    else chartCtx.lineTo(x, y);
+                });
+                chartCtx.stroke();
+            };
+
+            drawLine('producer', '#10b981');
+            drawLine('herbivore', '#0ea5e9');
+            drawLine('secondary', '#f97316');
+            drawLine('apex', '#f43f5e');
+        }
+
+        // -------------------- 12. 主模擬迴圈 ——————————
+        function gameLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            let rawDt = (timestamp - lastFrameTime) / 1000;
+            lastFrameTime = timestamp;
+            if (rawDt > 0.1) rawDt = 0.1; // 避免切分頁造成巨大時間跳躍
+
+            if (!isPaused && !gameEnded) {
+                const dt = rawDt * simSpeed;
+                const counts = getCounts();
+
+                // 更新所有個體
+                for (let i = 0; i < entities.length; i++) {
+                    entities[i].update(dt, counts);
+                }
+
+                // 清理死亡個體
+                entities = entities.filter(e => e.alive);
+
+                // 若草原完全沒有植物，偶爾隨風飄來極少量種子（保留生機）
+                if (counts.grass === 0 && Math.random() < 0.08 * dt) {
+                    spawnEntities('grass', 1);
+                }
+
+                // 突發事件計時器
+                if (activeEvent) {
+                    eventRemainingTime -= dt;
+                    document.getElementById('eventTimerBadge').textContent = `${Math.max(0, Math.ceil(eventRemainingTime))}s`;
+                    if (eventRemainingTime <= 0) {
+                        endEvent();
+                    }
+                } else {
+                    const autoEnabled = gameMode === 'challenge' || document.getElementById('chkAutoEvents').checked;
+                    if (autoEnabled) {
+                        nextAutoEventTimer -= dt;
+                        if (nextAutoEventTimer <= 0) {
+                            const randomEv = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+                            startEvent(randomEv);
+                            nextAutoEventTimer = gameMode === 'challenge' ? (16 + Math.random() * 8) : (22 + Math.random() * 12);
+                        }
+                    }
+                }
+
+                // 挑戰模式能量回復
+                if (gameMode === 'challenge' && ecoEnergy < MAX_ENERGY) {
+                    ecoEnergy = Math.min(MAX_ENERGY, ecoEnergy + 2.8 * dt);
+                }
+
+                // 推進天數
+                dayTimer += dt;
+                if (dayTimer >= SECONDS_PER_DAY) {
+                    dayTimer -= SECONDS_PER_DAY;
+                    onNewDay();
+                }
+
+                // 定期刷新 UI (每秒約 4 次)
+                uiUpdateTimer += rawDt;
+                if (uiUpdateTimer >= 0.25) {
+                    uiUpdateTimer = 0;
+                    updateUI();
+                }
+            }
+
+            // 繪製畫布
+            drawEnvironment();
+            // 依 Y 座標排序，讓下方生物略微覆蓋上方生物，更有立體景深
+            entities.sort((a, b) => a.y - b.y);
+            for (let i = 0; i < entities.length; i++) {
+                entities[i].draw(ctx);
+            }
+            updateAndDrawParticles(isPaused ? 0 : rawDt * simSpeed);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 每日結算邏輯
+        function onNewDay() {
+            dayCount++;
+            const counts = getCounts();
+            const m = calculateEcosystemMetrics(counts);
+
+            // 紀錄折線圖數據
+            chartHistory.push({
+                producer: m.producerCount,
+                herbivore: m.herbivoreCount,
+                secondary: m.secondaryCount,
+                apex: m.apexCount
+            });
+            if (chartHistory.length > MAX_CHART_POINTS) chartHistory.shift();
+
+            balanceHistorySum += m.totalBalance;
+            balanceHistoryCount++;
+
+            // 挑戰模式勝負判定
+            if (gameMode === 'challenge') {
+                const warnBanner = document.getElementById('collapseWarningBanner');
+                if (m.totalBalance < 45 || m.aliveSpecies <= 5) {
+                    isCollapsing = true;
+                    collapseCountdown--;
+                    warnBanner.classList.remove('hidden');
+                    document.getElementById('collapseTimer').textContent = collapseCountdown;
+                    playTone(280, 'sawtooth', 0.12);
+
+                    if (collapseCountdown <= 0) {
+                        endChallenge(false, m);
+                        return;
+                    }
+                } else {
+                    isCollapsing = false;
+                    collapseCountdown = 10;
+                    warnBanner.classList.add('hidden');
+                }
+
+                if (dayCount >= CHALLENGE_TARGET_DAYS) {
+                    endChallenge(true, m);
+                }
+            }
+        }
+
+        function endChallenge(isWin, metrics) {
+            gameEnded = true;
+            document.getElementById('collapseWarningBanner').classList.add('hidden');
+            const avgBal = balanceHistoryCount > 0 ? Math.round(balanceHistorySum / balanceHistoryCount) : metrics.totalBalance;
+
+            document.getElementById('resultIcon').textContent = isWin ? '🏆' : '🥀';
+            document.getElementById('resultTitle').textContent = isWin ? '生態守護大成功！' : '生態系統崩潰了...';
+            document.getElementById('resultDesc').textContent = isWin
+                ? '太棒了！你在各種突發自然與人為事件中成功穩住食物鏈，維持了草原的生機！'
+                : '食物鏈失衡時間過長，導致生態系統無法自我修復。調整策略，再試一次吧！';
+
+            document.getElementById('resDays').textContent = `${dayCount} 天`;
+            document.getElementById('resSpecies').textContent = `${metrics.aliveSpecies}/12`;
+            document.getElementById('resAvgBalance').textContent = `${avgBal}%`;
+
+            if (isWin) {
+                playTone(523, 'sine', 0.15);
+                setTimeout(() => playTone(659, 'sine', 0.15), 140);
+                setTimeout(() => playTone(784, 'sine', 0.3), 280);
+            } else {
+                playTone(300, 'sawtooth', 0.25);
+                setTimeout(() => playTone(220, 'sawtooth', 0.35), 220);
+            }
+
+            openModal('resultModal');
+        }
+
+        // -------------------- 13. 輔助視窗與日誌填充 ——————————
+        function addLog(msg, colorClass = 'text-slate-600') {
+            const logBox = document.getElementById('eventLog');
+            const row = document.createElement('div');
+            row.className = `${colorClass} bg-slate-50 px-2 py-1 rounded-lg border border-slate-100`;
+            row.innerHTML = `<span class="text-slate-400 font-bold mr-1">[第${dayCount}天]</span>${msg}`;
+            logBox.prepend(row);
+            if (logBox.children.length > 30) {
+                logBox.removeChild(logBox.lastChild);
+            }
+        }
+
+        function populateModals() {
+            // 填充事件選擇器
+            const evList = document.getElementById('eventPickerList');
+            evList.innerHTML = '';
+            RANDOM_EVENTS.forEach(ev => {
+                const btn = document.createElement('button');
+                btn.onclick = () => triggerEventById(ev.id);
+                btn.className = 'text-left p-3 rounded-2xl border-2 border-slate-100 hover:border-amber-400 hover:bg-amber-50/50 transition flex items-start gap-3 bg-white shadow-sm';
+                btn.innerHTML = `
+                    <div class="text-3xl shrink-0">${ev.icon}</div>
+                    <div>
+                        <div class="font-black text-slate-800 text-sm">${ev.title}</div>
+                        <div class="text-xs text-slate-500 mt-0.5 leading-snug">${ev.desc}</div>
+                    </div>
+                `;
+                evList.appendChild(btn);
+            });
+
+            // 填充食物網圖鑑
+            const webList = document.getElementById('foodWebList');
+            webList.innerHTML = '';
+            SPECIES_DATA.forEach(s => {
+                const eatsText = s.eats.length > 0
+                    ? s.eats.map(id => `${SPECIES_MAP[id].emoji}${SPECIES_MAP[id].name}`).join('、')
+                    : '☀️ 陽光、水分與土壤養分';
+                const eatenByText = s.eatenBy.length > 0
+                    ? s.eatenBy.map(id => `${SPECIES_MAP[id].emoji}${SPECIES_MAP[id].name}`).join('、')
+                    : '👑 食物鏈頂端（無自然天敵）';
+
+                const card = document.createElement('div');
+                card.className = `${s.bgClass} border ${s.borderClass} rounded-2xl p-3`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="font-black text-slate-800 text-sm flex items-center gap-1.5">
+                            <span class="text-xl">${s.emoji}</span> ${s.name}
+                        </div>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-600">${TROPHIC_LABELS[s.trophic]}</span>
+                    </div>
+                    <p class="text-xs text-slate-600 mb-2">${s.desc}</p>
+                    <div class="text-[11px] space-y-0.5 bg-white/70 rounded-xl p-2">
+                        <div><b class="text-emerald-700">🍽️ 食物：</b>${eatsText}</div>
+                        <div><b class="text-rose-700">⚠️ 天敵：</b>${eatenByText}</div>
+                    </div>
+                `;
+                webList.appendChild(card);
+            });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = document.getElementById('toastMsg');
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+        }
+
+        // -------------------- 14. 響應式畫布與初始化 ——————————
+        function resizeCanvases() {
+            const container = document.getElementById('canvas-container');
+            canvasWidth = container.clientWidth;
+            canvasHeight = container.clientHeight;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+
+            // 調整圖表畫布解析度
+            const chartBox = chartCanvas.parentElement;
+            chartCanvas.width = chartBox.clientWidth;
+            chartCanvas.height = chartBox.clientHeight;
+            drawTrendChart();
+        }
+
+        window.onload = function () {
+            canvas = document.getElementById('ecoCanvas');
+            ctx = canvas.getContext('2d');
+            chartCanvas = document.getElementById('chartCanvas');
+            chartCtx = chartCanvas.getContext('2d');
+
+            resizeCanvases();
+            window.addEventListener('resize', resizeCanvases);
+
+            populateModals();
+            renderSpeciesCards();
+            resetEcosystem();
+
+            // 啟動主模擬迴圈
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
